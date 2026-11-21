@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in | CampusRide</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="login"`> 
+  <div class="login">
+    <section class="login-art">
+      <div class="brand" style="padding:0"><i class="fa-solid fa-bus-simple"></i>CampusRide</div>
+      <div>
+        <h1>Your seat on the college bus, sorted before sunrise.</h1>
+        <p>Check seats on your route, pick one, and confirm in seconds. Admins manage buses, routes and stops from one place.</p>
+        <div class="route-line" aria-hidden="true"><i></i><em></em><i class="fa-solid fa-bus"></i><em></em><i></i></div>
+      </div>
+      <small style="color:#9fb6ee"></small>
+    </section>
+    <section class="login-form">
+      <div class="login-box">
+        <h2>Welcome back</h2>
+        <p style="color:var(--mute)">Sign in to manage your bus travel.</p>
+        <div class="role-tabs" role="group" aria-label="Sign in as">
+          <button type="button" class="on" data-role="student">Student</button>
+          <button type="button" data-role="faculty">Faculty</button>
+          <button type="button" data-role="admin">Admin</button>
+        </div>
+        <form id="login" novalidate>
+          <div class="form-err" role="alert"></div>
+          <label class="field"><span>Email</span><input name="email" type="email" autocomplete="username" placeholder="you@college.edu"><small class="err"></small></label>
+          <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password"><small class="err"></small></label>
+          <button class="btn" style="width:100%">Sign in</button>
+        </form>
+        <div class="demo"><span>Demo: <strong id="demo-text"></strong></span><button type="button" class="link-btn" id="fill">Fill in</button></div>
+        <p style="margin-top:14px;text-align:center"><button type="button" class="link-btn" id="reset">Reset demo data</button></p>
+      </div>
+    </section>
+  </div>
+  <script src="js/script.js"></script>
+</body>
+</html>
