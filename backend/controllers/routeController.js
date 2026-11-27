@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Route = require('../models/Route');
 const Bus = require('../models/Bus');
 const Booking = require('../models/Booking');
+const { User } = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 
@@ -46,9 +47,14 @@ async function replaceStops(route, requestedStops) {
   }
 
   for (const stop of route.stops) {
-    if (!retainedIds.has(stop.id) &&
-      await Booking.exists({ routeId: route.id, stopId: stop.id })) {
-      throw new ApiError(409, 'Stops with booking history cannot be removed; deactivate them instead.');
+    if (!retainedIds.has(stop.id)) {
+      const [bookingReference, userReference] = await Promise.all([
+        Booking.exists({ routeId: route.id, stopId: stop.id }),
+        User.exists({ routeId: route.id, stopId: stop.id })
+      ]);
+      if (bookingReference || userReference) {
+        throw new ApiError(409, 'Stops with bookings or passenger assignments cannot be removed; deactivate them instead.');
+      }
     }
   }
   route.stops = nextStops;
@@ -106,6 +112,9 @@ const deleteRoute = asyncHandler(async (req, res) => {
   if (await Booking.exists({ routeId: route.id })) {
     throw new ApiError(409, 'A route with booking history cannot be deleted.');
   }
+  if (await User.exists({ routeId: route.id })) {
+    throw new ApiError(409, 'A route with passenger assignments cannot be deleted.');
+  }
   await route.deleteOne();
   res.status(204).send();
 });
@@ -136,6 +145,9 @@ const updateStop = asyncHandler(async (req, res) => {
   if (!stop) throw new ApiError(404, 'Stop not found on this route.');
 
   const { name, address, order, isActive } = req.body;
+  if (isActive === false && await User.exists({ routeId: route.id, stopId: stop.id, isActive: { $ne: false } })) {
+    throw new ApiError(409, 'Reassign passengers before deactivating this stop.');
+  }
   if (name !== undefined) stop.name = name;
   if (address !== undefined) stop.address = address;
   if (order !== undefined) stop.order = order;
@@ -154,6 +166,9 @@ const deleteStop = asyncHandler(async (req, res) => {
   if (!stop) throw new ApiError(404, 'Stop not found on this route.');
   if (await Booking.exists({ routeId: route.id, stopId: stop.id })) {
     throw new ApiError(409, 'A stop with booking history cannot be deleted; deactivate it instead.');
+  }
+  if (await User.exists({ routeId: route.id, stopId: stop.id })) {
+    throw new ApiError(409, 'A stop with passenger assignments cannot be deleted; reassign passengers first.');
   }
   stop.deleteOne();
   await route.save();

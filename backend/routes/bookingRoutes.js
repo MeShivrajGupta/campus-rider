@@ -14,10 +14,12 @@ const paginationQuery = [
 ];
 
 router.post('/', [
+  body('userId').optional().isMongoId(),
   body('busId').isMongoId(),
   body('routeId').isMongoId(),
   body('stopId').isMongoId(),
   body('bookingDate').matches(/^\d{4}-\d{2}-\d{2}$/),
+  body('seatNumber').optional().isInt({ min: 1 }),
   validate
 ], controller.createBooking);
 router.get('/my-bookings', [...paginationQuery, validate], controller.listMyBookings);

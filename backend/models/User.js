@@ -57,6 +57,10 @@ const userSchema = new mongoose.Schema({
   stopId: {
     type: mongoose.Schema.Types.ObjectId,
     default: null
+  },
+  isActive: {
+    type: Boolean,
+    default: true
   }
 }, {
   timestamps: true,

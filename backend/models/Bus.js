@@ -30,6 +30,16 @@ const busSchema = new mongoose.Schema({
     trim: true,
     maxlength: 50
   },
+  departureTime: {
+    type: String,
+    trim: true,
+    match: /^([01]\d|2[0-3]):[0-5]\d$/
+  },
+  driverName: {
+    type: String,
+    trim: true,
+    maxlength: 100
+  },
   status: {
     type: String,
     enum: ['active', 'inactive', 'maintenance'],

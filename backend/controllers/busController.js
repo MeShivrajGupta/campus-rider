@@ -51,8 +51,10 @@ const getAvailability = asyncHandler(async (req, res) => {
 });
 
 const createBus = asyncHandler(async (req, res) => {
-  const { busNumber, busName, totalSeats, busType, status } = req.body;
-  const bus = await Bus.create({ busNumber, busName, totalSeats, busType, status });
+  const { busNumber, busName, totalSeats, busType, departureTime, driverName, status } = req.body;
+  const bus = await Bus.create({
+    busNumber, busName, totalSeats, busType, departureTime, driverName, status
+  });
   res.status(201).json({ success: true, data: bus });
 });
 
@@ -60,7 +62,7 @@ const updateBus = asyncHandler(async (req, res) => {
   const bus = await Bus.findById(req.params.id);
   if (!bus) throw new ApiError(404, 'Bus not found.');
 
-  const { busNumber, busName, totalSeats, busType, status } = req.body;
+  const { busNumber, busName, totalSeats, busType, departureTime, driverName, status } = req.body;
   if (totalSeats !== undefined && totalSeats !== bus.totalSeats) {
     const activeBookings = await Booking.find({ busId: bus.id, status: 'confirmed' })
       .select('seatNumber');
@@ -73,6 +75,8 @@ const updateBus = asyncHandler(async (req, res) => {
   if (busName !== undefined) bus.busName = busName;
   if (totalSeats !== undefined) bus.totalSeats = totalSeats;
   if (busType !== undefined) bus.busType = busType;
+  if (departureTime !== undefined) bus.departureTime = departureTime;
+  if (driverName !== undefined) bus.driverName = driverName;
   if (status !== undefined) bus.status = status;
   await bus.save();
   res.json({ success: true, data: bus });

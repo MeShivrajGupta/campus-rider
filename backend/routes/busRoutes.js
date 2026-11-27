@@ -22,6 +22,8 @@ router.post('/', [...adminOnly,
   body('busName').trim().notEmpty().isLength({ max: 100 }),
   body('totalSeats').isInt({ min: 1, max: 300 }),
   body('busType').trim().notEmpty().isLength({ max: 50 }),
+  body('departureTime').matches(/^([01]\d|2[0-3]):[0-5]\d$/),
+  body('driverName').optional({ values: 'null' }).trim().isLength({ max: 100 }),
   body('status').optional().isIn(['active', 'inactive', 'maintenance']),
   validate
 ], controller.createBus);
@@ -30,6 +32,8 @@ router.put('/:id', [...adminOnly, idParam,
   body('busName').optional().trim().notEmpty().isLength({ max: 100 }),
   body('totalSeats').optional().isInt({ min: 1, max: 300 }),
   body('busType').optional().trim().notEmpty().isLength({ max: 50 }),
+  body('departureTime').optional({ values: 'null' }).matches(/^([01]\d|2[0-3]):[0-5]\d$/),
+  body('driverName').optional({ values: 'null' }).trim().isLength({ max: 100 }),
   body('status').optional().isIn(['active', 'inactive', 'maintenance']),
   validate
 ], controller.updateBus);

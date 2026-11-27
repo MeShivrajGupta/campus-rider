@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { User } = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const validateAssignment = require('../utils/userAssignment');
 
 function createToken(user) {
   return jwt.sign(
@@ -20,6 +21,7 @@ const register = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'Admin accounts must be provisioned by a system operator.');
   }
 
+  const assignment = await validateAssignment(routeId, stopId);
   const user = await User.create({
     name,
     email,
@@ -28,8 +30,7 @@ const register = asyncHandler(async (req, res) => {
     role: selectedRole,
     department,
     phone,
-    routeId,
-    stopId
+    ...assignment
   });
   res.status(201).json({
     success: true,
@@ -40,7 +41,7 @@ const register = asyncHandler(async (req, res) => {
 const login = asyncHandler(async (req, res) => {
   const email = String(req.body.email).toLowerCase();
   const user = await User.findOne({ email }).select('+password');
-  if (!user || !(await user.comparePassword(req.body.password))) {
+  if (!user || user.isActive === false || !(await user.comparePassword(req.body.password))) {
     throw new ApiError(401, 'Email or password is incorrect.');
   }
 
@@ -54,4 +55,21 @@ const profile = asyncHandler(async (req, res) => {
   res.json({ success: true, data: req.user });
 });
 
-module.exports = { register, login, profile };
+const updateProfile = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user.id).select('+password');
+  if (!user) throw new ApiError(404, 'User not found.');
+
+  if (req.body.name !== undefined) user.name = req.body.name;
+  if (req.body.phone !== undefined) user.phone = req.body.phone;
+  if (req.body.newPassword) {
+    if (!req.body.currentPassword || !(await user.comparePassword(req.body.currentPassword))) {
+      throw new ApiError(401, 'Current password is incorrect.');
+    }
+    user.password = req.body.newPassword;
+  }
+
+  await user.save();
+  res.json({ success: true, data: user });
+});
+
+module.exports = { register, login, profile, updateProfile };

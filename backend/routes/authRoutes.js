@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { body } = require('express-validator');
-const { register, login, profile } = require('../controllers/authController');
+const { register, login, profile, updateProfile } = require('../controllers/authController');
 const { authenticate } = require('../middleware/auth');
 const validate = require('../middleware/validate');
 
@@ -32,5 +32,21 @@ router.post('/login', [
   validate
 ], login);
 router.get('/profile', authenticate, profile);
+router.patch('/profile', authenticate, [
+  body('name').optional().trim().isLength({ min: 2, max: 100 }),
+  body('phone').optional({ values: 'null' }).trim().isLength({ max: 30 }),
+  body('currentPassword').optional().isString().isLength({ max: 128 }),
+  body('newPassword').optional().isString().isLength({ min: 12, max: 128 }),
+  body().custom((_, { req }) => {
+    if (!req.body.name && req.body.phone === undefined && !req.body.newPassword) {
+      throw new Error('Provide at least one profile field to update.');
+    }
+    if (Boolean(req.body.currentPassword) !== Boolean(req.body.newPassword)) {
+      throw new Error('Enter both current and new passwords to change your password.');
+    }
+    return true;
+  }),
+  validate
+], updateProfile);
 
 module.exports = router;

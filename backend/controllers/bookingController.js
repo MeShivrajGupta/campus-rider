@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Booking = require('../models/Booking');
 const Bus = require('../models/Bus');
 const Route = require('../models/Route');
+const { User } = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const parseBookingDate = require('../utils/bookingDate');
@@ -25,6 +26,13 @@ async function populateBooking(booking) {
 
 const createBooking = asyncHandler(async (req, res) => {
   const bookingDate = parseBookingDate(req.body.bookingDate);
+  const passenger = req.user.role === 'admin' && req.body.userId
+    ? await User.findById(req.body.userId)
+    : req.user;
+  if (!passenger || passenger.isActive === false || passenger.role === 'admin') {
+    throw new ApiError(400, 'Select an active student or faculty passenger.');
+  }
+
   const [bus, route] = await Promise.all([
     Bus.findById(req.body.busId),
     Route.findById(req.body.routeId)
@@ -32,6 +40,7 @@ const createBooking = asyncHandler(async (req, res) => {
   if (!bus || bus.status !== 'active') {
     throw new ApiError(404, 'The selected bus does not exist or is not active.');
   }
+  parseBookingDate.assertDepartureNotPassed(req.body.bookingDate, bus.departureTime);
   if (!route || !route.assignedBuses.some((assignedBus) => assignedBus.equals(bus._id))) {
     throw new ApiError(400, 'The selected bus is not assigned to this route.');
   }
@@ -39,13 +48,25 @@ const createBooking = asyncHandler(async (req, res) => {
   if (!stop || !stop.isActive) {
     throw new ApiError(400, 'The selected stop is not available on this route.');
   }
+  if (!passenger.routeId || !passenger.stopId ||
+    !passenger.routeId.equals(route._id) || !passenger.stopId.equals(stop._id)) {
+    throw new ApiError(400, 'The passenger must be assigned to the selected route and pickup stop.');
+  }
 
-  const baseQuery = { userId: req.user.id, bookingDate, status: 'confirmed' };
+  const baseQuery = { userId: passenger.id, bookingDate, status: 'confirmed' };
   if (await Booking.exists(baseQuery)) {
     throw new ApiError(409, 'You already have a confirmed booking for this date.');
   }
 
-  for (let seatNumber = 1; seatNumber <= bus.totalSeats; seatNumber += 1) {
+  const requestedSeat = req.body.seatNumber;
+  if (requestedSeat !== undefined &&
+    (!Number.isInteger(requestedSeat) || requestedSeat < 1 || requestedSeat > bus.totalSeats)) {
+    throw new ApiError(400, `seatNumber must be between 1 and ${bus.totalSeats}.`);
+  }
+  const seatsToTry = requestedSeat === undefined
+    ? Array.from({ length: bus.totalSeats }, (_value, index) => index + 1)
+    : [requestedSeat];
+  for (const seatNumber of seatsToTry) {
     try {
       const booking = await Booking.create({
         ...baseQuery,
@@ -60,7 +81,10 @@ const createBooking = asyncHandler(async (req, res) => {
       if (!isDuplicateKey(error)) throw error;
 
       if (await Booking.exists(baseQuery)) {
-        throw new ApiError(409, 'You already have a confirmed booking for this date.');
+        throw new ApiError(409, 'This passenger already has a confirmed booking for this date.');
+      }
+      if (requestedSeat !== undefined) {
+        throw new ApiError(409, `Seat ${requestedSeat} is no longer available.`);
       }
     }
   }
@@ -123,6 +147,10 @@ async function setBookingStatus(booking, status) {
     if (!bus || bus.status !== 'active' || booking.seatNumber > bus.totalSeats) {
       throw new ApiError(409, 'This booking cannot be confirmed because its bus is unavailable.');
     }
+    parseBookingDate.assertDepartureNotPassed(
+      booking.bookingDate.toISOString().slice(0, 10),
+      bus.departureTime
+    );
     if (!route || !route.assignedBuses.some((id) => id.equals(bus._id))) {
       throw new ApiError(409, 'This booking cannot be confirmed because its route assignment changed.');
     }

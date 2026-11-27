@@ -19,7 +19,7 @@ const authenticate = asyncHandler(async (req, _res, next) => {
   }
 
   const user = await User.findById(payload.sub);
-  if (!user) {
+  if (!user || user.isActive === false) {
     throw new ApiError(401, 'The account for this access token no longer exists.');
   }
   req.user = user;
