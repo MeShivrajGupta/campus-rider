@@ -48,6 +48,15 @@ const userSchema = new mongoose.Schema({
     type: String,
     trim: true,
     maxlength: 30
+  },
+  routeId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Route',
+    default: null
+  },
+  stopId: {
+    type: mongoose.Schema.Types.ObjectId,
+    default: null
   }
 }, {
   timestamps: true,

@@ -16,7 +16,7 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const ApiError = require('./utils/ApiError');
 
 const app = express();
-const allowedOrigins = (process.env.CORS_ORIGINS || '')
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5500')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);

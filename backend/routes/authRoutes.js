@@ -21,6 +21,8 @@ router.post('/register', [
   }),
   body('department').optional().trim().isLength({ max: 100 }),
   body('phone').optional().trim().isLength({ max: 30 }),
+  body('routeId').optional().isMongoId(),
+  body('stopId').optional().isMongoId(),
   validate
 ], register);
 

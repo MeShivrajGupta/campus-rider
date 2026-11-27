@@ -14,7 +14,7 @@ function createToken(user) {
 }
 
 const register = asyncHandler(async (req, res) => {
-  const { name, email, password, enrollmentNumber, role, department, phone } = req.body;
+  const { name, email, password, enrollmentNumber, role, department, phone, routeId, stopId } = req.body;
   const selectedRole = role || 'student';
   if (selectedRole === 'admin') {
     throw new ApiError(403, 'Admin accounts must be provisioned by a system operator.');
@@ -27,7 +27,9 @@ const register = asyncHandler(async (req, res) => {
     enrollmentNumber: selectedRole === 'student' ? enrollmentNumber : undefined,
     role: selectedRole,
     department,
-    phone
+    phone,
+    routeId,
+    stopId
   });
   res.status(201).json({
     success: true,

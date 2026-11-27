@@ -1,6 +1,17 @@
 'use strict';
 /* ===== Helpers ===== */
 const DB_KEY='cbms_db',SESSION_KEY='cbms_session';
+const API_TOKEN_KEY='cbms_api_token',API_USER_KEY='cbms_api_user';
+const API_URL='http://localhost:5000/api';
+async function api(path,options={}){
+  const token=localStorage.getItem(API_TOKEN_KEY);
+  const headers={'Content-Type':'application/json',...(options.headers||{})};
+  if(token)headers.Authorization=`Bearer ${token}`;
+  const response=await fetch(API_URL+path,{...options,headers});
+  const body=await response.json().catch(()=>({success:false,message:'The server returned an invalid response.'}));
+  if(!response.ok)throw new Error(body.message||'The request failed.');
+  return body.data;
+}
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const isoDate=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const today=()=>isoDate(new Date());
@@ -70,8 +81,17 @@ const NAV={
   admin:[['Dashboard','fa-gauge','admin-dashboard.html'],['Students','fa-user-graduate','admin-dashboard.html#students'],['Faculty','fa-chalkboard-user','admin-dashboard.html#faculty'],['Buses','fa-bus','buses.html'],['Routes','fa-route','routes.html'],['Stops','fa-location-dot','stops.html'],['Bookings','fa-ticket','admin-dashboard.html#bookings'],['Reports','fa-chart-column','admin-dashboard.html#reports'],['Profile','fa-user','profile.html']],
   student:userNav('student-dashboard.html'),faculty:userNav('faculty-dashboard.html')
 };
-const getUser=()=>byId('users',localStorage.getItem(SESSION_KEY));
-const logout=()=>{localStorage.removeItem(SESSION_KEY);location.href='../index.html'};
+const getUser=()=>{
+  const apiUser=localStorage.getItem(API_USER_KEY);
+  if(apiUser){try{return JSON.parse(apiUser)}catch{}}
+  return byId('users',localStorage.getItem(SESSION_KEY));
+};
+const logout=()=>{
+  localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(API_TOKEN_KEY);
+  localStorage.removeItem(API_USER_KEY);
+  location.href='../index.html';
+};
 
 function renderSidebar(){
   const u=getUser(),file=location.pathname.split('/').pop(),h=location.hash;
@@ -233,17 +253,25 @@ Pages['booking']=bookingPage;Pages['history']=historyPage;Pages['profile']=profi
 /* ===== Login page ===== */
 function initLogin(){
   const cur=getUser();if(cur)return location.replace('pages/'+HOME[cur.role]);
-  const demo={student:['rahul@college.edu','student123'],faculty:['sharma@college.edu','faculty123'],admin:['admin@college.edu','admin123']};
-  let role='student';const form=$('#login'),show=()=>$('#demo-text').textContent=`${demo[role][0]} / ${demo[role][1]}`;
-  $$('.role-tabs button').forEach(b=>b.onclick=()=>{role=b.dataset.role;$$('.role-tabs button').forEach(x=>x.classList.toggle('on',x===b));show()});
-  $('#fill').onclick=()=>{form.email.value=demo[role][0];form.password.value=demo[role][1]};
-  $('#reset').onclick=()=>confirmBox('Restore the original demo data? All changes you made will be lost.',DB.reset,'Reset data','Keep my data');
-  form.onsubmit=e=>{e.preventDefault();
+  let role='student';const form=$('#login');
+  $$('.role-tabs button').forEach(b=>b.onclick=()=>{role=b.dataset.role;$$('.role-tabs button').forEach(x=>x.classList.toggle('on',x===b))});
+  form.onsubmit=async e=>{
+    e.preventDefault();
     const d=validate(form,[{n:'email',l:'Email',t:'email'},{n:'password',l:'Password'}]);if(!d)return;
-    const u=db.users.find(x=>x.email.toLowerCase()===d.email.toLowerCase()&&x.password===d.password&&x.role===role);
-    if(!u)return $('.form-err').textContent=`No ${role} account matches those details.`;
-    localStorage.setItem(SESSION_KEY,u.id);location.href='pages/'+HOME[u.role];
-  };show();
+    try{
+      const result=await api('/auth/login',{method:'POST',body:JSON.stringify(d)});
+      if(result.user.role!==role){
+        $('.form-err').textContent=`This account is not registered as ${role}.`;
+        return;
+      }
+      localStorage.setItem(API_TOKEN_KEY,result.token);
+      localStorage.setItem(API_USER_KEY,JSON.stringify(result.user));
+      localStorage.removeItem(SESSION_KEY);
+      location.href='pages/'+HOME[result.user.role];
+    }catch(error){
+      $('.form-err').textContent=error.message;
+    }
+  };
 }
 
 document.addEventListener('DOMContentLoaded',()=>{
