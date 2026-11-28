@@ -1,7 +1,7 @@
 'use strict';
 
 const API_TOKEN_KEY = 'cbms_api_token';
-const API_URL = 'http://127.0.0.1:5000/api';
+const API_URL = 'https://campus-rider-ctj0.onrender.com/api';
 const INDIA_TIME_ZONE = 'Asia/Kolkata';
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
