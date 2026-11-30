@@ -524,48 +524,141 @@ async function historyPage() {
 
 async function profilePage() {
   const main = $('#main');
+  main.innerHTML = '<div class="panel empty profile-loading" role="status"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Loading your profile…</div>';
   try {
-    const [profile, routes] = await Promise.all([api('/auth/profile'), api('/routes')]);
+    const profile = await api('/auth/profile');
     currentUser = profile;
+    const isAdmin = profile.role === 'admin';
+    const [routes, bookings] = isAdmin
+      ? [[], []]
+      : await Promise.all([api('/routes'), apiAll('/bookings/my-bookings')]);
     const route = routeFor(routes, profile.routeId);
     const stop = stopFor(route, profile.stopId);
-    const fields = [
-      { name: 'name', label: 'Full name' },
-      { name: 'phone', label: 'Phone', required: false },
-      { name: 'currentPassword', label: 'Current password', type: 'password', required: false, minLength: 12 },
-      { name: 'newPassword', label: 'New password', type: 'password', required: false, minLength: 12 },
-      { name: 'confirmPassword', label: 'Confirm new password', type: 'password', required: false, minLength: 12 }
+    const upcomingBooking = bookings
+      .filter((booking) => booking.status === 'confirmed' && String(booking.bookingDate).slice(0, 10) >= today())
+      .sort((a, b) => String(a.bookingDate).localeCompare(String(b.bookingDate)))[0];
+    const latestBooking = upcomingBooking || bookings[0];
+    const routeBuses = route?.assignedBuses || [];
+    const assignedBus = upcomingBooking?.busId || (routeBuses.length === 1 ? routeBuses[0] : null);
+    const busLabel = assignedBus?.busNumber
+      ? `${assignedBus.busNumber}${assignedBus.busName ? ` · ${assignedBus.busName}` : ''}`
+      : routeBuses.length > 1 ? `${routeBuses.length} buses on route` : 'Not assigned';
+    const department = profile.department || 'Not provided';
+    const roleLabel = { student: 'Student', faculty: 'Faculty', admin: 'Administrator' }[profile.role] || 'Account';
+    const roleDescription = isAdmin
+      ? 'Manage routes, buses, bookings, and campus travel.'
+      : `Your ${roleLabel.toLowerCase()} account and campus transportation details.`;
+    const bookingSummary = isAdmin
+      ? 'Not applicable'
+      : latestBooking
+        ? `${latestBooking.status === 'confirmed' ? 'Confirmed' : 'Cancelled'}${latestBooking.status === 'confirmed' ? ` · ${fmtDate(String(latestBooking.bookingDate).slice(0, 10))}` : ''}`
+        : 'No bookings yet';
+    const personalRows = [
+      ['Full name', profile.name, 'fa-user'],
+      ['Email address', profile.email, 'fa-envelope'],
+      ['Phone number', profile.phone, 'fa-phone'],
+      ['Department', profile.department, 'fa-building']
     ];
-    main.innerHTML = `<div class="page-head"><div><h1>My profile</h1><p>Your details and travel assignment.</p></div></div><div class="split">
-    <section class="panel"><h2 style="margin-bottom:16px">Edit details</h2><form id="profile-form" novalidate><div class="form-err" role="alert"></div><div class="two">${fields.map((field) => fieldHTML(field, field.name === 'name' || field.name === 'phone' ? profile[field.name] : '')).join('')}</div><button class="btn">Save changes</button></form></section>
-    <aside class="panel summary"><div class="person" style="margin-bottom:6px"><span class="avatar">${initials(profile.name)}</span><div><strong>${esc(profile.name)}</strong><br>${badge(profile.role)}</div></div>
-    <dl><dt>Email</dt><dd>${esc(profile.email)}</dd><dt>Department</dt><dd>${esc(profile.department || '—')}</dd>${profile.role !== 'admin' ? `<dt>Route</dt><dd>${esc(route?.routeName || 'Unassigned')}</dd><dt>Stop</dt><dd>${esc(stop?.name || 'Unassigned')}</dd>` : ''}</dl></aside></div>`;
-    $('#profile-form').onsubmit = async (event) => {
-      event.preventDefault();
-      const values = validate(event.target, fields);
-      if (!values) return;
-      const formError = $('.form-err', event.target);
-      if (values.newPassword !== values.confirmPassword) {
-        formError.textContent = 'New password and confirmation do not match.';
-        return;
-      }
-      const body = { name: values.name, phone: values.phone };
-      if (values.newPassword) {
-        body.currentPassword = values.currentPassword;
-        body.newPassword = values.newPassword;
-      }
-      const button = $('button[type="submit"],button:not([type])', event.target);
-      button.disabled = true;
-      formError.textContent = '';
-      try {
-        currentUser = await api('/auth/profile', { method: 'PATCH', body: JSON.stringify(body) });
-        toast('Profile updated.');
-        await profilePage();
-        renderShell();
-      } catch (error) {
-        formError.textContent = error.message;
-        button.disabled = false;
-      }
+    if (profile.role === 'student') personalRows.push(['Enrollment number', profile.enrollmentNumber, 'fa-id-card']);
+    const busNames = routeBuses.map((bus) => bus?.busNumber).filter(Boolean);
+
+    main.innerHTML = `<div class="profile-page">
+      <section class="profile-hero" aria-labelledby="profile-name">
+        <div class="profile-hero-pattern" aria-hidden="true"></div>
+        <div class="profile-hero-content">
+          <div class="profile-identity">
+            <span class="profile-avatar" aria-hidden="true">${esc(initials(profile.name) || 'U')}</span>
+            <div class="profile-heading">
+              <span class="profile-eyebrow"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> CampusRide account</span>
+              <h1 id="profile-name">${esc(profile.name || 'CampusRide user')}</h1>
+              <p>${esc(department)} <span aria-hidden="true">·</span> ${esc(roleLabel)}</p>
+            </div>
+          </div>
+          <div class="profile-actions">
+            <button type="button" class="btn profile-action-primary" data-edit-profile><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit profile</button>
+            <button type="button" class="btn profile-action-secondary" data-change-password><i class="fa-solid fa-lock" aria-hidden="true"></i> Change password</button>
+            <button type="button" class="btn profile-action-secondary" data-profile-logout><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Log out</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="profile-stats" aria-label="Account summary">
+        <article class="profile-stat"><span class="profile-stat-icon"><i class="fa-solid fa-bus" aria-hidden="true"></i></span><div><span class="profile-stat-label">Assigned bus</span><strong>${esc(isAdmin ? 'Not applicable' : busLabel)}</strong><small>${isAdmin ? 'Admin account' : esc(route?.routeName || 'No route assigned')}</small></div></article>
+        <article class="profile-stat"><span class="profile-stat-icon profile-stat-purple"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span><div><span class="profile-stat-label">Booking status</span><strong>${esc(bookingSummary)}</strong><small>${isAdmin ? 'Passenger bookings not applicable' : latestBooking ? `Seat ${esc(latestBooking.seatNumber ?? '—')}` : 'Your latest travel activity'}</small></div></article>
+        <article class="profile-stat"><span class="profile-stat-icon profile-stat-green"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><div><span class="profile-stat-label">Account role</span><strong>${esc(roleLabel)}</strong><small>${profile.isActive === false ? 'Account inactive' : 'Account active'}</small></div></article>
+      </section>
+
+      <div class="profile-sections">
+        <section class="panel profile-panel" aria-labelledby="personal-title">
+          <div class="profile-panel-heading"><span class="profile-section-icon"><i class="fa-solid fa-address-card" aria-hidden="true"></i></span><div><h2 id="personal-title">Personal information</h2><p>Your account details${isAdmin ? ' and administrator access' : ''}.</p></div></div>
+          <div class="profile-details">${personalRows.map(([label, value, icon]) => `<div class="profile-detail"><span class="profile-detail-icon"><i class="fa-solid ${icon}" aria-hidden="true"></i></span><div><span>${esc(label)}</span><strong>${esc(value || 'Not provided')}</strong></div></div>`).join('')}</div>
+        </section>
+        ${isAdmin ? `<section class="panel profile-panel profile-admin-panel" aria-labelledby="admin-access-title">
+          <div class="profile-panel-heading"><span class="profile-section-icon profile-section-blue"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><div><h2 id="admin-access-title">Administrator access</h2><p>${esc(roleDescription)}</p></div></div>
+          <div class="profile-role-note"><i class="fa-solid ${profile.isActive === false ? 'fa-circle-exclamation' : 'fa-circle-check'}" aria-hidden="true"></i><span><strong>${profile.isActive === false ? 'Account inactive' : 'Account active'}</strong><small>${profile.isActive === false ? 'Contact a system operator if you need access restored.' : 'Your account can access CampusRide administration tools.'}</small></span></div>
+        </section>` : `<section class="panel profile-panel" aria-labelledby="transport-title">
+          <div class="profile-panel-heading"><span class="profile-section-icon profile-section-blue"><i class="fa-solid fa-route" aria-hidden="true"></i></span><div><h2 id="transport-title">Transportation details</h2><p>Your assigned campus route and booking.</p></div></div>
+          <div class="profile-details">
+            <div class="profile-detail"><span class="profile-detail-icon"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i></span><div><span>Assigned route</span><strong>${esc(route?.routeName || 'Not assigned')}</strong>${route ? `<small>${esc(route.startingPoint || '')}${route.startingPoint && route.destination ? ' → ' : ''}${esc(route.destination || '')}</small>` : ''}</div></div>
+            <div class="profile-detail"><span class="profile-detail-icon"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span><div><span>Pickup stop</span><strong>${esc(stop?.name || 'Not assigned')}</strong>${stop?.address ? `<small>${esc(stop.address)}</small>` : ''}</div></div>
+            <div class="profile-detail"><span class="profile-detail-icon"><i class="fa-solid fa-bus-simple" aria-hidden="true"></i></span><div><span>Route buses</span><strong>${esc(busNames.length ? busNames.join(', ') : 'No bus assigned')}</strong>${assignedBus?.busType ? `<small>${esc(assignedBus.busType)}</small>` : ''}</div></div>
+            <div class="profile-detail"><span class="profile-detail-icon"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span><div><span>${upcomingBooking ? 'Next booking' : 'Latest booking'}</span><strong>${latestBooking ? `${esc(fmtDate(String(latestBooking.bookingDate).slice(0, 10)))} · Seat ${esc(latestBooking.seatNumber ?? '—')}` : 'No booking yet'}</strong>${latestBooking ? `<small>${esc(latestBooking.status)}</small>` : ''}</div></div>
+          </div>
+        </section>`}
+      </div>
+    </div>`;
+
+    $('[data-edit-profile]', main).onclick = () => openForm('Edit profile', [
+      { name: 'name', label: 'Full name' },
+      { name: 'phone', label: 'Phone number', required: false }
+    ], profile, async (values) => {
+      currentUser = await api('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ name: values.name, phone: values.phone })
+      });
+    }, 'Save changes', { successMessage: 'Profile updated.', afterSave: async () => {
+      await profilePage();
+      renderShell();
+    } });
+
+    $('[data-change-password]', main).onclick = () => {
+      const passwordFields = [
+        { name: 'currentPassword', label: 'Current password', type: 'password', minLength: 12 },
+        { name: 'newPassword', label: 'New password', type: 'password', minLength: 12 },
+        { name: 'confirmPassword', label: 'Confirm new password', type: 'password', minLength: 12 }
+      ];
+      const wrapper = modal('Change password', `<p class="profile-modal-help">Choose a new password with at least 12 characters.</p><form novalidate><div class="form-err" role="alert"></div>${passwordFields.map((field) => fieldHTML(field, '')).join('')}<div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn">Update password</button></div></form>`);
+      $('form', wrapper).onsubmit = async (event) => {
+        event.preventDefault();
+        const values = validate(event.target, passwordFields);
+        if (!values) return;
+        const formError = $('.form-err', wrapper);
+        if (values.newPassword !== values.confirmPassword) {
+          formError.textContent = 'New password and confirmation do not match.';
+          return;
+        }
+        const button = $('button[type="submit"]', event.target);
+        button.disabled = true;
+        formError.textContent = '';
+        try {
+          currentUser = await api('/auth/profile', {
+            method: 'PATCH',
+            body: JSON.stringify({
+              currentPassword: values.currentPassword,
+              newPassword: values.newPassword
+            })
+          });
+          closeModal();
+          toast('Password updated.');
+        } catch (error) {
+          formError.textContent = error.message;
+          button.disabled = false;
+        }
+      };
+    };
+    $('[data-profile-logout]', main).onclick = () => {
+      localStorage.removeItem(API_TOKEN_KEY);
+      location.href = '../index.html';
     };
   } catch (error) {
     showPageError(main, error);
